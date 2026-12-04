@@ -26,7 +26,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import support.UnitSpec
 import uk.gov.hmrc.auth.core.InsufficientEnrolments
-import uk.gov.hmrc.http.{HeaderCarrier, JsValidationException, NotFoundException}
+import uk.gov.hmrc.http.{BadRequestException, HeaderCarrier, JsValidationException, NotFoundException, UpstreamErrorResponse}
 import uk.gov.hmrc.play.audit.http.connector.AuditConnector
 import uk.gov.hmrc.play.audit.http.connector.AuditResult.Success
 import uk.gov.hmrc.play.audit.model.{DataEvent, TruncationLog}
@@ -42,7 +42,7 @@ class ErrorHandlerSpec extends UnitSpec with GuiceOneAppPerSuite {
 
   def versionHeader: (String, String) = ACCEPT -> s"application/vnd.hmrc.1.0+json"
 
-  class Test() {
+  class Test {
     val method = "some-method"
 
     val requestHeader: FakeRequest[AnyContentAsEmpty.type] = FakeRequest().withHeaders(versionHeader)
@@ -52,7 +52,7 @@ class ErrorHandlerSpec extends UnitSpec with GuiceOneAppPerSuite {
 
     val eventTags: Map[String, String] = Map("transactionName" -> "event.transactionName")
 
-    val dataEvent = DataEvent(
+    val dataEvent: DataEvent = DataEvent(
       auditSource = "auditSource",
       auditType = "event.auditType",
       eventId = "",
@@ -67,7 +67,7 @@ class ErrorHandlerSpec extends UnitSpec with GuiceOneAppPerSuite {
     (auditConnector.sendEvent(_ : DataEvent)(_: HeaderCarrier, _: ExecutionContext)).expects(*, *, *)
       .returns(Future.successful(Success))
 
-    val configuration = Configuration(
+    val configuration: Configuration = Configuration(
       "appName" -> "myApp",
       "bootstrap.errorHandler.warnOnly.statusCodes" -> List.empty,
       "bootstrap.errorHandler.suppress4xxErrorMessages" -> true,
@@ -147,6 +147,27 @@ class ErrorHandlerSpec extends UnitSpec with GuiceOneAppPerSuite {
     "return 400 with error body" when {
       "JsValidationException thrown" in new Test() {
         private val result = handler.onServerError(requestHeader, new JsValidationException("test", "test", classOf[String], "errs") with NoStackTrace)
+        status(result) shouldBe BAD_REQUEST
+
+        contentAsJson(result) shouldBe Json.toJson(BadRequestError)
+      }
+    }
+
+    "return ServerValidationError with error body" when {
+      "Http exception thrown" in new Test() {
+        private val result = handler.onServerError(requestHeader, new BadRequestException("BadRequest Exception") )
+        status(result) shouldBe BAD_REQUEST
+
+        contentAsJson(result) shouldBe Json.toJson(BadRequestError)
+      }
+    }
+
+    "return UpstreamErrorResponse with error body" when {
+      "Http exception thrown" in new Test() {
+        private val result = handler.onServerError(requestHeader, new UpstreamErrorResponse("UpStreamError",
+                                                                statusCode =  BAD_REQUEST,
+                                                                reportAs = BAD_REQUEST,
+                                                                headers = Map.empty) )
         status(result) shouldBe BAD_REQUEST
 
         contentAsJson(result) shouldBe Json.toJson(BadRequestError)
