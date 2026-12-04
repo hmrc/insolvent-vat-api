@@ -5,7 +5,7 @@ The Insolvent VAT API enables Third Party suppliers to submit scanned copies of 
 ## Requirements 
 - Scala 2.13.x
 - Java 21
-- sbt 1.9.7
+- sbt 1.11.7
 - [Service Manager](https://github.com/hmrc/service-manager)
  
 ## Development Setup
